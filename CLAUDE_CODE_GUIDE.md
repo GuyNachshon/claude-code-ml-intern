@@ -16,7 +16,7 @@ This guide covers (2). Both share the same tools under `agent/tools/`, so behavi
 - A clone of this repo with deps synced:
 
   ```bash
-  git clone git@github.com:huggingface/ml-intern.git
+  git clone git@github.com:guynachshon/claude-code-ml-intern.git
   cd ml-intern
   uv sync
   ```
