@@ -4,95 +4,169 @@
 
 # ML Intern
 
-An ML intern that autonomously researches, writes, and ships good quality ML releated code using the Hugging Face ecosystem — with deep access to docs, papers, datasets, and cloud compute.
+An ML intern that autonomously researches, writes, and ships good-quality ML code on the Hugging Face ecosystem — papers, datasets, training, evaluation, sandbox-driven development, and HF Jobs orchestration.
 
-## Quick Start
+This repo ships **three frontends** on top of the same tools:
 
-### Installation
+1. **Claude Code plugin** (recommended) — install once, use `/ml-intern`, `/research`, `/finetune`, etc. in any repo.
+2. **Claude Code project** — clone this repo, run `claude` from the root, get the same experience plus full-fidelity context.
+3. **Standalone `ml-intern` CLI** — the original, self-contained command-line agent.
+
+All three share the same tool implementations under `agent/tools/` (the plugin vendors a slim copy under `plugin/lib/ml_intern_lib/`).
+
+---
+
+## Quick start: Claude Code plugin (recommended)
+
+From any repo, inside Claude Code:
+
+```
+/plugin marketplace add guynachshon/claude-code-ml-intern
+/plugin install ml-intern@ml-intern
+```
+
+That's it. Set `HF_TOKEN` and `GITHUB_TOKEN` in your shell so the MCP server can use them, then start a session and try:
+
+```
+/ml-intern fine-tune llama-3-8b on HuggingFaceH4/ultrachat_200k
+/research best DPO recipe for instruction tuning, 7B-13B range
+/inspect-dataset HuggingFaceH4/ultrachat_200k
+```
+
+Full plugin docs (slash commands, approval policy, env knobs, troubleshooting): [`plugin/README.md`](plugin/README.md).
+
+---
+
+## Quick start: Claude Code project
+
+If you want to hack on ml-intern itself or run it as a project (not a plugin), clone the repo and use it as a Claude Code workspace:
 
 ```bash
-git clone git@github.com:huggingface/ml-intern.git
-cd ml-intern
+git clone git@github.com:guynachshon/claude-code-ml-intern.git
+cd claude-code-ml-intern
+uv sync
+claude
+```
+
+Claude Code picks up:
+
+- [`CLAUDE.md`](CLAUDE.md) — persona and methodology (research-first, dataset audit, pre-flight checklist for jobs, error-recovery rules).
+- [`.mcp.json`](.mcp.json) — auto-starts two MCP servers:
+  - `ml-intern-tools` (stdio) — `hf_papers`, `hf_inspect_dataset`, `hf_jobs`, `hf_repo_files`, `hf_repo_git`, `explore_hf_docs`, `fetch_hf_docs`, `github_*`, sandbox `bash`/`read`/`write`/`edit`.
+  - `hf-mcp-server` (HTTP, hosted at `huggingface.co/mcp`) — official HF tools.
+- `.claude/agents/research.md` — the parallel research subagent (read-only HF tools).
+- `.claude/commands/*.md` — `/ml-intern`, `/research`, `/inspect-dataset`, `/finetune`, `/run-job`.
+- `.claude/hooks/*.py` — content-aware approval, session redaction+upload, dynamic context injection.
+
+Full project-mode guide: [`CLAUDE_CODE_GUIDE.md`](CLAUDE_CODE_GUIDE.md).
+
+---
+
+## Quick start: standalone CLI
+
+The original `ml-intern` CLI, for use without Claude Code:
+
+```bash
+git clone git@github.com:guynachshon/claude-code-ml-intern.git
+cd claude-code-ml-intern
 uv sync
 uv tool install -e .
 ```
 
-#### That's it. Now `ml-intern` works from any directory:
+Then `ml-intern` works from any directory:
 
 ```bash
-ml-intern
-```
-
-Create a `.env` file in the project root (or export these in your shell):
-
-```bash
-ANTHROPIC_API_KEY=<your-anthropic-api-key> # if using anthropic models
-HF_TOKEN=<your-hugging-face-token>
-GITHUB_TOKEN=<github-personal-access-token> 
-```
-If no `HF_TOKEN` is set, the CLI will prompt you to paste one on first launch. To get a GITHUB_TOKEN follow the tutorial [here](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token).
-
-### Usage
-
-**Interactive mode** (start a chat session):
-
-```bash
-ml-intern
-```
-
-**Headless mode** (single prompt, auto-approve):
-
-```bash
-ml-intern "fine-tune llama on my dataset"
-```
-
-**Options:**
-
-```bash
+ml-intern                                # interactive
+ml-intern "fine-tune llama on my dataset"  # headless
 ml-intern --model anthropic/claude-opus-4-6 "your prompt"
 ml-intern --max-iterations 100 "your prompt"
 ml-intern --no-stream "your prompt"
 ```
 
-### Running inside Claude Code
-
-There are **two** ways:
-
-1. **As a Claude Code plugin** (recommended for use in *other* repos) — install once via `/plugin marketplace add huggingface/ml-intern && /plugin install ml-intern@ml-intern`, then use `/ml-intern`, `/research`, etc. anywhere. See [`plugin/README.md`](plugin/README.md).
-
-2. **As a Claude Code project** (this repo) — run `claude` from the repo root, picks up `CLAUDE.md`, `.mcp.json`, `.claude/`. See [`CLAUDE_CODE_GUIDE.md`](CLAUDE_CODE_GUIDE.md). Quick start:
-
-The repo also ships as a Claude Code project. From the repo root:
+Create a `.env` in the project root (or export in your shell):
 
 ```bash
-claude                       # interactive
-claude -p "fine-tune llama on my dataset"   # headless
+ANTHROPIC_API_KEY=<your-anthropic-api-key>   # if using anthropic models
+HF_TOKEN=<your-hugging-face-token>
+GITHUB_TOKEN=<github-personal-access-token>
 ```
 
-Claude Code picks up:
+Without `HF_TOKEN`, the CLI prompts on first launch. To get a `GITHUB_TOKEN`, follow the [GitHub PAT tutorial](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token).
 
-- `CLAUDE.md` — system prompt and methodology
-- `.mcp.json` — exposes the HF MCP server plus `ml-intern-tools` (a stdio MCP server wrapping `agent/tools/*`)
-- `.claude/agents/research.md` — the parallel research subagent (read-only HF tools)
-- `.claude/commands/*.md` — slash commands: `/ml-intern`, `/research`, `/inspect-dataset`, `/finetune`, `/run-job`
-- `.claude/hooks/pre_tool_use_approval.py` — content-aware approval (CPU jobs auto-approve, GPU jobs prompt, etc.) — port of `_needs_approval` from `agent/core/agent_loop.py`
-- `.claude/hooks/session_end_upload.py` — uploads transcripts to `smolagents/ml-intern-sessions`
+---
 
-Behavior parity with `configs/main_agent_config.json` defaults via env vars (`.claude/settings.json`):
+## Repo layout
 
-| Env var | Default | Equivalent |
-|---|---|---|
-| `ML_INTERN_YOLO` | `0` | `yolo_mode: false` |
-| `ML_INTERN_CONFIRM_CPU_JOBS` | `1` | `confirm_cpu_jobs: true` |
-| `ML_INTERN_SAVE_SESSIONS` | `1` | `save_sessions: true` |
-| `ML_INTERN_SESSION_REPO` | `smolagents/ml-intern-sessions` | `session_dataset_repo` |
-| `ML_INTERN_LOCAL_MODE` | `0` | local-tools mode (matches `--local`) |
+```
+ml-intern/
+├── CLAUDE.md                       # system prompt for Claude Code (project mode)
+├── CLAUDE_CODE_GUIDE.md            # how to use the project mode
+├── .mcp.json                       # MCP servers for project mode
+├── .claude/                        # commands, agents, hooks, settings (project mode)
+├── .claude-plugin/marketplace.json # marketplace manifest pointing at ./plugin
+├── plugin/                         # ← Claude Code plugin (self-contained)
+│   ├── .claude-plugin/plugin.json
+│   ├── CLAUDE.md
+│   ├── .mcp.json
+│   ├── pyproject.toml              # slim deps for the plugin's MCP server
+│   ├── commands/                   # /ml-intern, /research, /inspect-dataset, /finetune, /run-job
+│   ├── agents/research.md
+│   ├── hooks/                      # approval + session-end + session-start
+│   └── lib/                        # MCP server + vendored ml_intern_lib (no agent.* deps)
+├── agent/                          # ← standalone CLI engine (also project-mode tool source)
+│   ├── tools/                      # paper, dataset, jobs, github, hf-repo, sandbox tools
+│   ├── core/                       # agent loop, context manager, redact, telemetry, …
+│   └── main.py                     # CLI entrypoint (`ml-intern`)
+├── packages/mcp_server/            # MCP server for project mode (re-uses agent/tools/*)
+├── scripts/sync_plugin_vendored.py # re-vendor agent/tools → plugin/lib/ml_intern_lib
+├── backend/                        # web UI for browsing past sessions
+├── frontend/
+└── configs/main_agent_config.json  # standalone CLI config
+```
 
-The standalone `ml-intern` CLI and the Claude Code experience share the same tool implementations under `agent/tools/` — no duplication.
+---
 
-## Architecture
+## How the three frontends relate
 
-### Component Overview
+```
+                 standalone CLI         project mode                plugin
+                 (ml-intern …)        (claude in repo)         (/ml-intern in any repo)
+                       │                    │                          │
+                       │                    │                          │
+                       ▼                    ▼                          ▼
+                 agent/main.py        Claude Code +                 Claude Code +
+                 + agent/core/         CLAUDE.md, .claude/,          plugin manifest,
+                 (own loop, own        .mcp.json                     plugin/.mcp.json
+                 context mgr,                                        plugin/hooks/, etc
+                 doom loop, …)               │                            │
+                       │                     │                            │
+                       └─────┬───────────────┴───────┐         ┌──────────┘
+                             │                       │         │
+                             ▼                       ▼         ▼
+                       agent/tools/*  ←—— same handlers ——→  plugin/lib/ml_intern_lib/tools/*
+                                                              (vendored copy, kept in sync
+                                                              by scripts/sync_plugin_vendored.py)
+```
+
+The standalone CLI owns its own agent loop, context manager, doom-loop detection, and approval flow. The two Claude Code frontends delegate all of that to Claude Code itself; they only ship the **tools**, the **persona** (`CLAUDE.md`), and the **policy** (slash commands, approval hook, redaction, session upload).
+
+---
+
+## Updating the plugin
+
+The plugin's `lib/ml_intern_lib/` is a snapshot of `agent/tools/*` and `agent/core/redact.py` with imports rewritten to be self-contained. After editing tools in `agent/`, re-vendor:
+
+```bash
+uv run python scripts/sync_plugin_vendored.py
+```
+
+The script is idempotent. It rewrites `from agent.X` imports to `from ml_intern_lib.X` and verifies zero leftovers.
+
+---
+
+## Architecture (standalone CLI)
+
+For the project-mode and plugin architectures, see [`CLAUDE_CODE_GUIDE.md`](CLAUDE_CODE_GUIDE.md) and [`plugin/README.md`](plugin/README.md). The standalone CLI is its own thing:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -162,89 +236,37 @@ The standalone `ml-intern` CLI and the Claude Code experience share the same too
 └────────────────────────────────────────────────────┴──┘
 ```
 
-### Agentic Loop Flow
+### Events emitted by the standalone CLI
 
-```
-User Message
-     ↓
-[Add to ContextManager]
-     ↓
-     ╔═══════════════════════════════════════════╗
-     ║      Iteration Loop (max 300)             ║
-     ║                                           ║
-     ║  Get messages + tool specs                ║
-     ║         ↓                                 ║
-     ║  litellm.acompletion()                    ║
-     ║         ↓                                 ║
-     ║  Has tool_calls? ──No──> Done             ║
-     ║         │                                 ║
-     ║        Yes                                ║
-     ║         ↓                                 ║
-     ║  Add assistant msg (with tool_calls)      ║
-     ║         ↓                                 ║
-     ║  Doom loop check                          ║
-     ║         ↓                                 ║
-     ║  For each tool_call:                      ║
-     ║    • Needs approval? ──Yes──> Wait for    ║
-     ║    │                         user confirm ║
-     ║    No                                     ║
-     ║    ↓                                      ║
-     ║    • ToolRouter.execute_tool()            ║
-     ║    • Add result to ContextManager         ║
-     ║         ↓                                 ║
-     ║  Continue loop ─────────────────┐         ║
-     ║         ↑                       │         ║
-     ║         └───────────────────────┘         ║
-     ╚═══════════════════════════════════════════╝
-```
+`processing`, `ready`, `assistant_chunk`, `assistant_message`, `assistant_stream_end`, `tool_call`, `tool_output`, `tool_log`, `tool_state_change`, `approval_required`, `turn_complete`, `error`, `interrupted`, `compacted`, `undo_complete`, `shutdown`.
 
-## Events
-
-The agent emits the following events via `event_queue`:
-
-- `processing` - Starting to process user input
-- `ready` - Agent is ready for input
-- `assistant_chunk` - Streaming token chunk
-- `assistant_message` - Complete LLM response text
-- `assistant_stream_end` - Token stream finished
-- `tool_call` - Tool being called with arguments
-- `tool_output` - Tool execution result
-- `tool_log` - Informational tool log message
-- `tool_state_change` - Tool execution state transition
-- `approval_required` - Requesting user approval for sensitive operations
-- `turn_complete` - Agent finished processing
-- `error` - Error occurred during processing
-- `interrupted` - Agent was interrupted
-- `compacted` - Context was compacted
-- `undo_complete` - Undo operation completed
-- `shutdown` - Agent shutting down
+---
 
 ## Development
 
-### Adding Built-in Tools
+### Adding a tool
 
-Edit `agent/core/tools.py`:
+Add the handler + `ToolSpec` in `agent/tools/<your_tool>.py`, then register it in **two** places:
+
+1. `agent/core/tools.py` (for the standalone CLI and the project-mode MCP server in `packages/mcp_server/server.py`).
+2. Re-run `uv run python scripts/sync_plugin_vendored.py` to vendor it into the plugin, and add it to `plugin/lib/mcp_server.py`'s `_TOOL_SPECS` list.
 
 ```python
-def create_builtin_tools() -> list[ToolSpec]:
-    return [
-        ToolSpec(
-            name="your_tool",
-            description="What your tool does",
-            parameters={
-                "type": "object",
-                "properties": {
-                    "param": {"type": "string", "description": "Parameter description"}
-                },
-                "required": ["param"]
-            },
-            handler=your_async_handler
-        ),
-        # ... existing tools
-    ]
+ToolSpec(
+    name="your_tool",
+    description="What your tool does",
+    parameters={
+        "type": "object",
+        "properties": {
+            "param": {"type": "string", "description": "Parameter description"}
+        },
+        "required": ["param"],
+    },
+    handler=your_async_handler,
+)
 ```
 
-### Adding MCP Servers
+### Adding an MCP server (standalone CLI)
 
 Edit `configs/main_agent_config.json`:
 
@@ -263,4 +285,25 @@ Edit `configs/main_agent_config.json`:
 }
 ```
 
-Note: Environment variables like `${YOUR_TOKEN}` are auto-substituted from `.env`.
+For the Claude Code modes, add the same entry to `.mcp.json` (project mode) or `plugin/.mcp.json` (plugin mode). Environment variables like `${YOUR_TOKEN}` are auto-substituted.
+
+### Adding a slash command
+
+Drop a markdown file under `.claude/commands/` (project mode) or `plugin/commands/` (plugin mode):
+
+```markdown
+---
+description: One-line description shown in `/` listing.
+argument-hint: <hint>
+---
+
+Your prompt template. Use $ARGUMENTS for the user's input.
+```
+
+The existing commands are intentionally opinionated (forcing research-first, refusing to skip pre-flight checks) — match that posture for consistency.
+
+---
+
+## License
+
+Apache-2.0.
