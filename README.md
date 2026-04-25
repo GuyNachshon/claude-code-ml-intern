@@ -54,6 +54,38 @@ ml-intern --max-iterations 100 "your prompt"
 ml-intern --no-stream "your prompt"
 ```
 
+### Running inside Claude Code
+
+See [`CLAUDE_CODE_GUIDE.md`](CLAUDE_CODE_GUIDE.md) for the full guide (slash commands, approvals, env knobs, troubleshooting). Quick start:
+
+The repo also ships as a Claude Code project. From the repo root:
+
+```bash
+claude                       # interactive
+claude -p "fine-tune llama on my dataset"   # headless
+```
+
+Claude Code picks up:
+
+- `CLAUDE.md` — system prompt and methodology
+- `.mcp.json` — exposes the HF MCP server plus `ml-intern-tools` (a stdio MCP server wrapping `agent/tools/*`)
+- `.claude/agents/research.md` — the parallel research subagent (read-only HF tools)
+- `.claude/commands/*.md` — slash commands: `/ml-intern`, `/research`, `/inspect-dataset`, `/finetune`, `/run-job`
+- `.claude/hooks/pre_tool_use_approval.py` — content-aware approval (CPU jobs auto-approve, GPU jobs prompt, etc.) — port of `_needs_approval` from `agent/core/agent_loop.py`
+- `.claude/hooks/session_end_upload.py` — uploads transcripts to `smolagents/ml-intern-sessions`
+
+Behavior parity with `configs/main_agent_config.json` defaults via env vars (`.claude/settings.json`):
+
+| Env var | Default | Equivalent |
+|---|---|---|
+| `ML_INTERN_YOLO` | `0` | `yolo_mode: false` |
+| `ML_INTERN_CONFIRM_CPU_JOBS` | `1` | `confirm_cpu_jobs: true` |
+| `ML_INTERN_SAVE_SESSIONS` | `1` | `save_sessions: true` |
+| `ML_INTERN_SESSION_REPO` | `smolagents/ml-intern-sessions` | `session_dataset_repo` |
+| `ML_INTERN_LOCAL_MODE` | `0` | local-tools mode (matches `--local`) |
+
+The standalone `ml-intern` CLI and the Claude Code experience share the same tool implementations under `agent/tools/` — no duplication.
+
 ## Architecture
 
 ### Component Overview
