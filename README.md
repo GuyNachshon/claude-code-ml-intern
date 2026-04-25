@@ -56,7 +56,11 @@ ml-intern --no-stream "your prompt"
 
 ### Running inside Claude Code
 
-See [`CLAUDE_CODE_GUIDE.md`](CLAUDE_CODE_GUIDE.md) for the full guide (slash commands, approvals, env knobs, troubleshooting). Quick start:
+There are **two** ways:
+
+1. **As a Claude Code plugin** (recommended for use in *other* repos) — install once via `/plugin marketplace add huggingface/ml-intern && /plugin install ml-intern@ml-intern`, then use `/ml-intern`, `/research`, etc. anywhere. See [`plugin/README.md`](plugin/README.md).
+
+2. **As a Claude Code project** (this repo) — run `claude` from the repo root, picks up `CLAUDE.md`, `.mcp.json`, `.claude/`. See [`CLAUDE_CODE_GUIDE.md`](CLAUDE_CODE_GUIDE.md). Quick start:
 
 The repo also ships as a Claude Code project. From the repo root:
 
