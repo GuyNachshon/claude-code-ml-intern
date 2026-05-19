@@ -32,8 +32,6 @@ __all__ = [
     "github_list_repos_handler",
     "GITHUB_READ_FILE_TOOL_SPEC",
     "github_read_file_handler",
-    "GITHUB_SEARCH_CODE_TOOL_SPEC",
-    "github_search_code_handler",
     "HF_INSPECT_DATASET_TOOL_SPEC",
     "hf_inspect_dataset_handler",
 ]

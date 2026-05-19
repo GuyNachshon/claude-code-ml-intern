@@ -85,7 +85,10 @@ def _needs_approval(tool_name: str, tool_input: dict) -> bool:
     short_name = tool_name.split("__")[-1] if tool_name.startswith("mcp__") else tool_name
 
     if short_name == "sandbox_create":
-        return True
+        # Mirror agent/core/agent_loop.py:_base_needs_approval — only prompt
+        # for non-default sandbox hardware (anything other than cpu-basic).
+        hardware = tool_input.get("hardware") or "cpu-basic"
+        return hardware != "cpu-basic"
 
     if short_name == "hf_jobs":
         operation = tool_input.get("operation", "")

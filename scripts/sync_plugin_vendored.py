@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""Re-sync the plugin's vendored library from agent/tools and agent/core/redact.
+"""Re-sync the plugin's vendored library from agent/tools and agent/core.
 
 Run from the repo root:
 
     uv run python scripts/sync_plugin_vendored.py
 
 What it does:
-  1. Copies agent/tools/*.py (minus research/plan/private) → plugin/lib/ml_intern_lib/tools/
-  2. Copies agent/core/redact.py → plugin/lib/ml_intern_lib/redact.py
-  3. Rewrites imports inside the copies:
-       from agent.tools.X            → from ml_intern_lib.tools.X
+  1. Copies agent/tools/*.py (minus excluded ones) → plugin/lib/ml_intern_lib/tools/
+  2. Copies agent/core/{redact, hub_artifacts, hf_access}.py → plugin/lib/ml_intern_lib/
+  3. Rewrites imports inside the copies so they resolve under ml_intern_lib:
+       from agent.tools.X              → from ml_intern_lib.tools.X
        from agent.core.session import Event
-                                      → from ml_intern_lib.session_stub import Event
+                                        → from ml_intern_lib.session_stub import Event
        from agent.core.tools import ToolSpec
-                                      → from ml_intern_lib.tool_spec import ToolSpec
+                                        → from ml_intern_lib.tool_spec import ToolSpec
        from agent.core import telemetry
-                                      → from ml_intern_lib import telemetry_stub as telemetry
+                                        → from ml_intern_lib import telemetry_stub as telemetry
+       from agent.core.hub_artifacts    → from ml_intern_lib.hub_artifacts
+       from agent.core.hf_access        → from ml_intern_lib.hf_access
 
 This is idempotent — running it twice produces the same output.
 
@@ -31,12 +33,30 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_TOOLS = REPO_ROOT / "agent" / "tools"
-SRC_REDACT = REPO_ROOT / "agent" / "core" / "redact.py"
+SRC_CORE = REPO_ROOT / "agent" / "core"
 DST_PKG = REPO_ROOT / "plugin" / "lib" / "ml_intern_lib"
 DST_TOOLS = DST_PKG / "tools"
 
-# Tools NOT vendored (replaced by Claude Code natives or disabled upstream).
-SKIP = {"research_tool.py", "plan_tool.py", "private_hf_repo_tools.py"}
+# Tools NOT vendored. Reasons:
+#   __init__.py        — upstream's __init__.py re-exports every tool module
+#                        including the skipped ones; the plugin maintains its
+#                        own slim __init__.py listing only the tools it ships.
+#   research/plan      — replaced by Claude Code natives (Task tool, TodoWrite).
+#   private_hf_repo    — disabled upstream (agent/core/tools.py:55-58).
+#   notify             — Slack gateway is CLI-only; the plugin runs inside
+#                        Claude Code and has no session-event source to feed it.
+#   web_search         — duplicates Claude Code's WebSearch / WebFetch natives.
+SKIP = {
+    "__init__.py",
+    "research_tool.py",
+    "plan_tool.py",
+    "private_hf_repo_tools.py",
+    "notify_tool.py",
+    "web_search_tool.py",
+}
+
+# agent/core/*.py files vendored alongside the tools.
+CORE_FILES = ["redact.py", "hub_artifacts.py", "hf_access.py"]
 
 
 def rewrite(src: str) -> str:
@@ -56,6 +76,16 @@ def rewrite(src: str) -> str:
         "from ml_intern_lib import telemetry_stub as telemetry",
         src,
     )
+    src = re.sub(
+        r"\bfrom agent\.core\.hub_artifacts\b",
+        "from ml_intern_lib.hub_artifacts",
+        src,
+    )
+    src = re.sub(
+        r"\bfrom agent\.core\.hf_access\b",
+        "from ml_intern_lib.hf_access",
+        src,
+    )
     return src
 
 
@@ -66,6 +96,17 @@ def main() -> int:
     if not DST_TOOLS.is_dir():
         print(f"FATAL: {DST_TOOLS} not found — plugin layout missing?", file=sys.stderr)
         return 1
+
+    # Drop any previously-vendored tool that is now in SKIP — keeps the
+    # vendored tree from accumulating dead files when something gets excluded
+    # after an earlier sync. __init__.py is plugin-owned and never deleted.
+    for name in SKIP:
+        if name == "__init__.py":
+            continue
+        stale = DST_TOOLS / name
+        if stale.exists():
+            stale.unlink()
+            print(f"Removed stale vendored tool: {stale.name}")
 
     # Tools
     copied = 0
@@ -79,10 +120,14 @@ def main() -> int:
         copied += 1
     print(f"Vendored {copied} tool files to {DST_TOOLS}")
 
-    # Redact
-    redact_src = SRC_REDACT.read_text()
-    (DST_PKG / "redact.py").write_text(rewrite(redact_src))
-    print(f"Vendored redact.py to {DST_PKG}/redact.py")
+    # agent/core/*.py files vendored alongside the tools.
+    for name in CORE_FILES:
+        src_path = SRC_CORE / name
+        if not src_path.exists():
+            print(f"FATAL: {src_path} not found", file=sys.stderr)
+            return 1
+        (DST_PKG / name).write_text(rewrite(src_path.read_text()))
+        print(f"Vendored {name} to {DST_PKG}/{name}")
 
     # Sanity check: no remaining `from agent.` imports
     leftover = []
